@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<base target="_top">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>실시간 교사용 대시보드</title>
+
+<!-- 폰트: Nunito / Quicksand -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
+
+<!-- Chart.js (기본 CDN: jsdelivr) -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<!-- 산점도 사분면 기준선을 그리기 위한 annotation 플러그인 (없어도 차트 자체는 정상 동작) -->
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+<script>
+  // 대체 CDN 안내: 위 jsdelivr가 막힐 경우 아래 cdnjs 주소로 교체하세요.
+  // https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js
+  // https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-annotation/3.0.1/chartjs-plugin-annotation.min.js
+</script>
+
+<style>
+  :root {
+    /* ---- 디자인 가이드 색상 ---- */
+    --bg: #FFF8F1;              /* 소프트 파스텔 배경 (가이드에 정확한 값이 없어 톤에 맞춰 지정) */
+    --heading: #FFB7B2;         /* 가이드 지정: 주 텍스트(제목/포인트 텍스트용) */
+    --accent-mint: #B5EAD7;
+    --accent-lime: #E2F0CB;
+    --white: #FFFFFF;
+    --body-text: #5B5450;       /* 본문 가독성을 위해 추가한 짙은 톤 (가이드 색상은 대비가 낮아 제목/포인트에만 사용) */
+    --sub-text: #9C948F;
+
+    --clay-radius: 28px;
+    --clay-radius-sm: 18px;
+
+    /* 클레이모피즘 그림자 */
+    --shadow-out: 8px 8px 16px rgba(190, 170, 160, 0.35), -8px -8px 16px rgba(255, 255, 255, 0.9);
+    --shadow-out-sm: 5px 5px 10px rgba(190, 170, 160, 0.3), -5px -5px 10px rgba(255, 255, 255, 0.9);
+    --shadow-in: inset 4px 4px 8px rgba(190, 170, 160, 0.25), inset -4px -4px 8px rgba(255, 255, 255, 0.8);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    font-family: 'Quicksand', sans-serif;
+    color: var(--body-text);
+    padding: 24px;
+    min-height: 100vh;
+  }
+
+  h1, h2, h3, .clay-font-title {
+    font-family: 'Nunito', sans-serif;
+    color: #7A5A56; /* 제목 가독성을 위한 진한 톤. 포인트가 필요한 곳엔 --heading 사용 */
+    margin: 0 0 12px 0;
+  }
+
+  /* ---------- 공통 클레이 카드 ---------- */
+  .clay-card {
+    background: var(--white);
+    border-radius: var(--clay-radius);
+    box-shadow: var(--shadow-out);
+    padding: 24px;
+  }
+
+  .clay-pressed {
+    box-shadow: var(--shadow-in);
+  }
+
+  .clay-btn {
+    font-family: 'Nunito', sans-serif;
+    font-weight: 700;
+    border: none;
+    border-radius: 999px; /* 캡슐 모양 */
+    padding: 12px 28px;
+    background: var(--accent-mint);
+    color: #2E5C4E;
+    box-shadow: var(--shadow-out-sm);
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .clay-btn:hover { transform: translateY(-2px); }
+  .clay-btn:active { box-shadow: var(--shadow-in); transform: translateY(0); }
+
+  .clay-btn.secondary { background: var(--accent-lime); color: #566B2E; }
+
+  select, textarea, input[type="text"] {
+    font-family: 'Quicksand', sans-serif;
+    border: none;
+    border-radius: var(--clay-radius-sm);
+    box-shadow: var(--shadow-in);
+    background: var(--bg);
+    padding: 12px 16px;
+    width: 100%;
+    color: var(--body-text);
+    font-size: 15px;
+  }
+
+  /* ---------- 헤더 & 탭 토글 ---------- */
+  .top-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .app-title { font-size: 26px; font-weight: 800; color: var(--heading); }
+  .app-title span { color: #7A5A56; }
+
+  .tab-toggle {
+    display: inline-flex;
+    background: var(--bg);
+    border-radius: 999px;
+    box-shadow: var(--shadow-in);
+    padding: 6px;
+    gap: 6px;
+  }
+  .tab-toggle button {
+    border: none;
+    background: transparent;
+    font-family: 'Nunito', sans-serif;
+    font-weight: 700;
+    padding: 10px 22px;
+    border-radius: 999px;
+    cursor: pointer;
+    color: var(--sub-text);
+  }
+  .tab-toggle button.active {
+    background: var(--white);
+    color: #7A5A56;
+    box-shadow: var(--shadow-out-sm);
+  }
+
+  /* ---------- 레이아웃 그리드 ---------- */
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .grid-main {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 20px;
+    margin-bottom: 20px;
+  }
+  .grid-trend {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 20px;
+  }
+  .grid-student {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 20px;
+  }
+  @media (max-width: 900px) {
+    .grid-main, .grid-trend, .grid-student { grid-template-columns: 1fr; }
+  }
+
+  .chart-wrap { position: relative; height: 320px; }
+  .chart-wrap.small { height: 220px; }
+
+  /* ---------- 알림 리스트 ---------- */
+  .alert-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #FFF0EE;
+    border-radius: var(--clay-radius-sm);
+    padding: 12px 16px;
+    margin-bottom: 10px;
+    box-shadow: var(--shadow-out-sm);
+  }
+  .alert-item .name { font-weight: 700; color: #B4544C; }
+  .alert-item .reason { font-size: 13px; color: var(--sub-text); }
+  .empty-msg { color: var(--sub-text); text-align: center; padding: 20px 0; }
+
+  /* ---------- 빠른 기록창 (플로팅) ---------- */
+  .fab-btn {
+    position: fixed;
+    right: 32px;
+    bottom: 32px;
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: var(--accent-mint);
+    box-shadow: var(--shadow-out);
+    border: none;
+    font-size: 26px;
+    cursor: pointer;
+    z-index: 50;
+  }
+
+  .quick-record-modal {
+    display: none;
+    position: fixed;
+    right: 32px;
+    bottom: 110px;
+    width: 340px;
+    max-width: 85vw;
+    z-index: 51;
+  }
+  .quick-record-modal.open { display: block; }
+  .quick-record-modal textarea { height: 100px; resize: vertical; margin: 10px 0; }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; }
+  .modal-header button.close-btn {
+    border: none; background: transparent; font-size: 18px; cursor: pointer; color: var(--sub-text);
+  }
+  .save-status { font-size: 13px; margin-top: 8px; min-height: 18px; }
+
+  /* ---------- 학생 개별 화면 ---------- */
+  .student-picker { margin-bottom: 20px; max-width: 320px; }
+  .progress-ring-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .progress-num { font-family: 'Nunito', sans-serif; font-weight: 800; font-size: 28px; color: var(--heading); }
+
+  .obs-list { max-height: 320px; overflow-y: auto; }
+  .obs-item {
+    background: var(--accent-lime);
+    border-radius: var(--clay-radius-sm);
+    padding: 12px 16px;
+    margin-bottom: 10px;
+    font-size: 14px;
+    box-shadow: var(--shadow-out-sm);
+  }
+
+  .loading-text { color: var(--sub-text); font-size: 13px; }
+</style>
+</head>
+<body>
+
+  <!-- ===================== 헤더 ===================== -->
+  <div class="top-bar">
+    <div class="app-title">🍡 <span>실시간 교사용 대시보드</span></div>
+    <div class="tab-toggle">
+      <button id="tabBtnClass" class="active" onclick="switchView('class')">학급 전체</button>
+      <button id="tabBtnStudent" onclick="switchView('student')">학생 개별</button>
+    </div>
+  </div>
+
+  <!-- ===================== 1. 학급 전체 화면 ===================== -->
+  <div id="view-class" class="view active">
+
+    <div class="grid-main">
+      <!-- 4분면 산점도 -->
+      <div class="clay-card">
+        <h3>📊 4분면 분석 (제출률 × 성취도)</h3>
+        <div class="chart-wrap"><canvas id="quadrantChart"></canvas></div>
+      </div>
+
+      <!-- 집중 케어 알림 -->
+      <div class="clay-card">
+        <h3>🔔 집중 케어 알림</h3>
+        <div id="alertList"><p class="loading-text">불러오는 중...</p></div>
+      </div>
+    </div>
+
+    <div class="grid-trend">
+      <div class="clay-card">
+        <h3>📈 성적 추이 (학급 평균)</h3>
+        <div class="chart-wrap small"><canvas id="scoreTrendChart"></canvas></div>
+      </div>
+      <div class="clay-card">
+        <h3>📝 과제제출률 추이</h3>
+        <div class="chart-wrap small"><canvas id="submissionTrendChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== 2. 학생 개별 화면 ===================== -->
+  <div id="view-student" class="view">
+    <div class="clay-card student-picker">
+      <h3>🔍 학생 검색</h3>
+      <select id="studentSelect" onchange="onStudentSelect()">
+        <option value="">학생을 선택하세요</option>
+      </select>
+    </div>
+
+    <div class="grid-student">
+      <div class="clay-card">
+        <h3>누적 성적 추이 (학급 평균 비교)</h3>
+        <div class="chart-wrap"><canvas id="studentScoreChart"></canvas></div>
+      </div>
+
+      <div class="clay-card">
+        <h3>과제 달성도</h3>
+        <div class="progress-ring-wrap">
+          <div class="chart-wrap small" style="width:200px;"><canvas id="studentSubmissionChart"></canvas></div>
+          <div class="progress-num" id="studentSubmissionRateText">-</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="clay-card" style="margin-top:20px;">
+      <h3>🗒 관찰 기록 모아보기</h3>
+      <div class="obs-list" id="studentObsList"><p class="empty-msg">학생을 선택해주세요.</p></div>
+    </div>
+  </div>
+
+  <!-- ===================== 빠른 기록창 (플로팅) ===================== -->
+  <button class="fab-btn" onclick="toggleQuickRecord()">✏️</button>
+  <div class="clay-card quick-record-modal" id="quickRecordModal">
+    <div class="modal-header">
+      <h3 style="margin:0;">빠른 기록</h3>
+      <button class="close-btn" onclick="toggleQuickRecord()">✕</button>
+    </div>
+    <select id="quickRecordStudentSelect" style="margin-top:10px;">
+      <option value="">학번 선택</option>
+    </select>
+    <textarea id="quickRecordText" placeholder="관찰 내용을 입력하세요..."></textarea>
+    <button class="clay-btn" style="width:100%;" onclick="submitQuickRecord()">시트에 기록하기</button>
+    <div class="save-status" id="quickRecordStatus"></div>
+  </div>
+
+<script>
+  // =========================================================
+  // 전역 상태
+  // =========================================================
+  let charts = {}; // Chart.js 인스턴스 보관 (재호출 시 destroy 후 재생성)
+  let studentListCache = [];
+
+  document.addEventListener('DOMContentLoaded', () => {
+    loadClassView();
+    loadStudentDropdown();
+  });
+
+  // =========================================================
+  // 화면 전환
+  // =========================================================
+  function switchView(view) {
+    document.getElementById('view-class').classList.toggle('active', view === 'class');
+    document.getElementById('view-student').classList.toggle('active', view === 'student');
+    document.getElementById('tabBtnClass').classList.toggle('active', view === 'class');
+    document.getElementById('tabBtnStudent').classList.toggle('active', view === 'student');
+  }
+
+  // =========================================================
+  // [학급 전체] 데이터 로딩
+  // =========================================================
+  function loadClassView() {
+    google.script.run
+      .withSuccessHandler(renderClassOverview)
+      .withFailureHandler(onError)
+      .getClassOverviewData();
+
+    google.script.run
+      .withSuccessHandler(renderScoreTrend)
+      .withFailureHandler(onError)
+      .getScoreTrend();
+
+    google.script.run
+      .withSuccessHandler(renderSubmissionTrend)
+      .withFailureHandler(onError)
+      .getSubmissionTrend();
+  }
+
+  function renderClassOverview(data) {
+    renderQuadrantChart(data.scatter, data.quadrantLines);
+    renderAlertList(data.alerts);
+  }
+
+  // 4분면 그룹별 색상 (클레이 파스텔 톤). 3사분면(집중 케어군)은 눈에 띄도록 메인 포인트 컬러 사용.
+  const QUADRANT_COLORS = {
+    1: { bg: 'rgba(181, 234, 215, 0.9)', border: '#7BC9AA' },  // 주도적 학습군 - 민트
+    2: { bg: 'rgba(226, 240, 203, 0.9)', border: '#B8CC85' },  // 방심주의군 - 라임
+    3: { bg: 'rgba(255, 183, 178, 0.9)', border: '#E48F86' },  // 집중 케어군 - 핑크(강조)
+    4: { bg: 'rgba(199, 206, 234, 0.9)', border: '#9AA6D9' }   // 성실노력군 - 라벤더
+  };
+
+  function renderQuadrantChart(points, lines) {
+    const ctx = document.getElementById('quadrantChart');
+    if (charts.quadrant) charts.quadrant.destroy();
+
+    const annotationPlugin = (typeof ChartAnnotation !== 'undefined' || (window.Chart && Chart.registry && Chart.registry.plugins.get('annotation')));
+
+    // 그룹별로 데이터셋을 나눠서 범례에 그룹명이 표시되도록 구성
+    const groupOrder = [1, 2, 3, 4];
+    const groupNames = { 1: '주도적 학습군', 2: '방심주의군', 3: '집중 케어군', 4: '성실노력군' };
+    const datasets = groupOrder.map(no => ({
+      label: groupNames[no],
+      data: points.filter(p => p.quadrant === no),
+      backgroundColor: QUADRANT_COLORS[no].bg,
+      borderColor: QUADRANT_COLORS[no].border,
+      borderWidth: 1.5,
+      radius: 7,
+      hoverRadius: 10
+    })).filter(ds => ds.data.length > 0);
+
+    charts.quadrant = new Chart(ctx, {
+      type: 'scatter',
+      data: { datasets: datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { title: { display: true, text: '과제 제출률(%)' }, min: 0, max: 100 },
+          y: { title: { display: true, text: '학업 성취도(평균 점수)' }, min: 0, max: 100 }
+        },
+        plugins: {
+          legend: { position: 'bottom', labels: { boxWidth: 12, font: { family: 'Quicksand' } } },
+          tooltip: {
+            callbacks: {
+              label: (item) => {
+                const p = item.raw;
+                return `${p.name} · ${p.group} (제출률 ${p.x}%, 성취도 ${p.y}점)`;
+              }
+            }
+          },
+          annotation: annotationPlugin ? {
+            annotations: {
+              xLine: { type: 'line', xMin: lines.x, xMax: lines.x, borderColor: 'rgba(122,90,86,0.4)', borderWidth: 2, borderDash: [6,6] },
+              yLine: { type: 'line', yMin: lines.y, yMax: lines.y, borderColor: 'rgba(122,90,86,0.4)', borderWidth: 2, borderDash: [6,6] }
+            }
+          } : undefined
+        }
+      }
+    });
+  }
+
+  function renderAlertList(alerts) {
+    const el = document.getElementById('alertList');
+    if (!alerts || !alerts.length) {
+      el.innerHTML = '<p class="empty-msg">현재 집중 케어가 필요한 학생이 없습니다 🎉</p>';
+      return;
+    }
+    el.innerHTML = alerts.map(a => `
+      <div class="alert-item">
+        <div>
+          <div class="name">${a.name}</div>
+          <div class="reason">${a.reason}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function renderScoreTrend(data) {
+    const ctx = document.getElementById('scoreTrendChart');
+    if (charts.scoreTrend) charts.scoreTrend.destroy();
+    charts.scoreTrend = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: data.labels,
+        datasets: [{
+          label: '학급 평균',
+          data: data.averages,
+          borderColor: '#B5EAD7',
+          backgroundColor: 'rgba(181,234,215,0.3)',
+          fill: true,
+          tension: 0.35,
+          pointRadius: 4
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+    });
+  }
+
+  function renderSubmissionTrend(data) {
+    const ctx = document.getElementById('submissionTrendChart');
+    if (charts.submissionTrend) charts.submissionTrend.destroy();
+    charts.submissionTrend = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: data.labels,
+        datasets: [{
+          label: '제출률(%)',
+          data: data.rates,
+          backgroundColor: '#E2F0CB',
+          borderRadius: 10
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        scales: { y: { min: 0, max: 100 } },
+        plugins: { legend: { display: false } }
+      }
+    });
+  }
+
+  // =========================================================
+  // [학생 개별] 데이터 로딩
+  // =========================================================
+  function loadStudentDropdown() {
+    google.script.run
+      .withSuccessHandler(populateStudentDropdowns)
+      .withFailureHandler(onError)
+      .getStudentList();
+  }
+
+  function populateStudentDropdowns(list) {
+    studentListCache = list;
+    const opts = list.map(s => `<option value="${s.id}">${s.name} (${s.id})</option>`).join('');
+
+    const studentSelect = document.getElementById('studentSelect');
+    studentSelect.innerHTML = '<option value="">학생을 선택하세요</option>' + opts;
+
+    const quickSelect = document.getElementById('quickRecordStudentSelect');
+    quickSelect.innerHTML = '<option value="">학번 선택</option>' + opts;
+  }
+
+  function onStudentSelect() {
+    const id = document.getElementById('studentSelect').value;
+    if (!id) return;
+    google.script.run
+      .withSuccessHandler(renderStudentDetail)
+      .withFailureHandler(onError)
+      .getStudentDetail(id);
+  }
+
+  function renderStudentDetail(d) {
+    // 성적 추이 (본인 vs 학급평균)
+    const ctx1 = document.getElementById('studentScoreChart');
+    if (charts.studentScore) charts.studentScore.destroy();
+    charts.studentScore = new Chart(ctx1, {
+      type: 'line',
+      data: {
+        labels: d.scoreLabels,
+        datasets: [
+          { label: d.name, data: d.studentScores, borderColor: '#FFB7B2', backgroundColor: 'rgba(255,183,178,0.25)', fill: true, tension: 0.3, pointRadius: 4 },
+          { label: '학급 평균', data: d.classAverages, borderColor: '#B5EAD7', borderDash: [6,6], fill: false, tension: 0.3, pointRadius: 3 }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false }
+    });
+
+    // 과제 달성도 (도넛)
+    const ctx2 = document.getElementById('studentSubmissionChart');
+    if (charts.studentSubmission) charts.studentSubmission.destroy();
+    charts.studentSubmission = new Chart(ctx2, {
+      type: 'doughnut',
+      data: {
+        labels: ['제출', '미제출'],
+        datasets: [{
+          data: [d.submittedCount, d.totalAssignments - d.submittedCount],
+          backgroundColor: ['#B5EAD7', '#FFE3E0'],
+          borderWidth: 0
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '72%', plugins: { legend: { position: 'bottom' } } }
+    });
+    document.getElementById('studentSubmissionRateText').textContent = d.submissionRate + '%';
+
+    // 관찰 기록
+    const obsEl = document.getElementById('studentObsList');
+    obsEl.innerHTML = d.observations.length
+      ? d.observations.map(o => `<div class="obs-item">${o}</div>`).join('')
+      : '<p class="empty-msg">등록된 관찰 기록이 없습니다.</p>';
+  }
+
+  // =========================================================
+  // 빠른 기록창 (플로팅 폼)
+  // =========================================================
+  function toggleQuickRecord() {
+    document.getElementById('quickRecordModal').classList.toggle('open');
+  }
+
+  function submitQuickRecord() {
+    const id = document.getElementById('quickRecordStudentSelect').value;
+    const text = document.getElementById('quickRecordText').value;
+    const statusEl = document.getElementById('quickRecordStatus');
+
+    if (!id || !text.trim()) {
+      statusEl.textContent = '학번과 기록 내용을 모두 입력해주세요.';
+      statusEl.style.color = '#B4544C';
+      return;
+    }
+
+    statusEl.textContent = '저장 중...';
+    statusEl.style.color = '#9C948F';
+
+    google.script.run
+      .withSuccessHandler((res) => {
+        statusEl.textContent = res.message;
+        statusEl.style.color = res.success ? '#2E5C4E' : '#B4544C';
+        if (res.success) {
+          document.getElementById('quickRecordText').value = '';
+          // 현재 학생 개별 화면에서 같은 학생을 보고 있었다면 관찰기록 갱신
+          if (document.getElementById('studentSelect').value === id) {
+            onStudentSelect();
+          }
+        }
+      })
+      .withFailureHandler(onError)
+      .submitObservation(id, text);
+  }
+
+  // =========================================================
+  // 공통 에러 핸들러
+  // =========================================================
+  function onError(err) {
+    console.error(err);
+    alert('오류가 발생했습니다: ' + (err && err.message ? err.message : err));
+  }
+</script>
+</body>
+</html>
